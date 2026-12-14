@@ -1,0 +1,59 @@
+---
+# Splunk's own guard: with server.conf [diskUsage] minFreeSpace (default 5000 MB),
+# Splunk pauses indexing and refuses searches on any partition holding index data
+# or the search dispatch directory once its free space falls to that floor. These
+# alerts leave time to act before that guard trips.
+#
+# Splunk runs as an unprivileged user, so the figure that matters is the space
+# available to unprivileged users, node_filesystem_avail_bytes, not free space
+# (root reserves blocks that Splunk cannot use).
+#
+# Parameters: the mountpoint matcher covers /opt/splunk/var and every filesystem
+# beneath it, because Splunk's index volumes are separate mounts under that
+# path (hot and warm under /opt/splunk/var/lib/splunk, cold under
+# /opt/splunk/cold) and the minFreeSpace guard applies to every index partition
+# and the dispatch filesystem. The floor stays in splunk:min_free_space_bytes,
+# so a changed minFreeSpace is a one-line edit.
+groups:
+  - name: splunk-disk-usage
+    interval: 1m
+    rules:
+      # server.conf [diskUsage] minFreeSpace, its 5000 MB default read as MiB so
+      # the alert thresholds sit at or above Splunk's own reading of the floor.
+      - record: splunk:min_free_space_bytes
+        expr: vector(5000 * 1024 * 1024)
+
+      - alert: SplunkDiskSpaceLow
+        expr: |
+          node_filesystem_avail_bytes{mountpoint=~"/opt/splunk(/.*)?"}
+            < on () group_left ()
+            2 * splunk:min_free_space_bytes
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.mountpoint }} on {{ $labels.instance }} is below 2x Splunk's minFreeSpace"
+          description: "Space available to unprivileged users (node_filesystem_avail_bytes) on {{ $labels.device }} at {{ $labels.mountpoint }} on {{ $labels.instance }} is {{ $value | humanize1024 }}, below 2x splunk:min_free_space_bytes. Splunk pauses indexing and refuses searches on this filesystem at minFreeSpace; free space now."
+
+      - alert: SplunkDiskSpaceCritical
+        expr: |
+          node_filesystem_avail_bytes{mountpoint=~"/opt/splunk(/.*)?"}
+            < on () group_left ()
+            1.5 * splunk:min_free_space_bytes
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.mountpoint }} on {{ $labels.instance }} is below 1.5x Splunk's minFreeSpace"
+          description: "Space available to unprivileged users (node_filesystem_avail_bytes) on {{ $labels.device }} at {{ $labels.mountpoint }} on {{ $labels.instance }} is {{ $value | humanize1024 }}, below 1.5x splunk:min_free_space_bytes. Splunk halts indexing and refuses searches on this filesystem at minFreeSpace, so indexing and search stop without immediate cleanup or expansion."
+
+      - alert: SplunkDiskSpaceExhaustionPredicted
+        expr: |
+          predict_linear(node_filesystem_avail_bytes{mountpoint=~"/opt/splunk(/.*)?"}[6h], 24 * 3600)
+            < on () group_left ()
+            splunk:min_free_space_bytes
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.mountpoint }} on {{ $labels.instance }} is predicted to reach Splunk's minFreeSpace within 24 hours"
+          description: "Extrapolating the last 6 hours (predict_linear over node_filesystem_avail_bytes) predicts {{ $value | humanize1024 }} available to unprivileged users on {{ $labels.device }} at {{ $labels.mountpoint }} on {{ $labels.instance }} in 24 hours, below splunk:min_free_space_bytes. When free space reaches Splunk's server.conf [diskUsage] minFreeSpace, indexing and search stop."
