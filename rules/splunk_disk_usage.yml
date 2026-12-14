@@ -8,10 +8,12 @@
 # available to unprivileged users, node_filesystem_avail_bytes, not free space
 # (root reserves blocks that Splunk cannot use).
 #
-# Parameters: node_filesystem_avail_bytes{mountpoint="/opt/splunk/var"} targets
-# Splunk's standard data path; point the mountpoint matcher at the filesystem
-# that holds this estate's index data and dispatch directory. The floor stays in
-# splunk:min_free_space_bytes, so a changed minFreeSpace is a one-line edit.
+# Parameters: the mountpoint matcher covers /opt/splunk/var and every filesystem
+# beneath it, because Splunk's index volumes are separate mounts under that
+# path (hot and warm under /opt/splunk/var/lib/splunk, cold under
+# /opt/splunk/cold) and the minFreeSpace guard applies to every index partition
+# and the dispatch filesystem. The floor stays in splunk:min_free_space_bytes,
+# so a changed minFreeSpace is a one-line edit.
 groups:
   - name: splunk-disk-usage
     interval: 1m
@@ -23,19 +25,19 @@ groups:
 
       - alert: SplunkDiskSpaceLow
         expr: |
-          node_filesystem_avail_bytes{mountpoint="/opt/splunk/var"}
+          node_filesystem_avail_bytes{mountpoint=~"/opt/splunk(/.*)?"}
             < on () group_left ()
-            3 * splunk:min_free_space_bytes
+            2 * splunk:min_free_space_bytes
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.mountpoint }} on {{ $labels.instance }} is below 3x Splunk's minFreeSpace"
-          description: "Space available to unprivileged users (node_filesystem_avail_bytes) on {{ $labels.device }} at {{ $labels.mountpoint }} on {{ $labels.instance }} is {{ $value | humanize1024 }}, below 3x splunk:min_free_space_bytes. Splunk pauses indexing and refuses searches on this filesystem at minFreeSpace; free space now."
+          summary: "{{ $labels.mountpoint }} on {{ $labels.instance }} is below 2x Splunk's minFreeSpace"
+          description: "Space available to unprivileged users (node_filesystem_avail_bytes) on {{ $labels.device }} at {{ $labels.mountpoint }} on {{ $labels.instance }} is {{ $value | humanize1024 }}, below 2x splunk:min_free_space_bytes. Splunk pauses indexing and refuses searches on this filesystem at minFreeSpace; free space now."
 
       - alert: SplunkDiskSpaceCritical
         expr: |
-          node_filesystem_avail_bytes{mountpoint="/opt/splunk/var"}
+          node_filesystem_avail_bytes{mountpoint=~"/opt/splunk(/.*)?"}
             < on () group_left ()
             1.5 * splunk:min_free_space_bytes
         for: 5m
@@ -47,7 +49,7 @@ groups:
 
       - alert: SplunkDiskSpaceExhaustionPredicted
         expr: |
-          predict_linear(node_filesystem_avail_bytes{mountpoint="/opt/splunk/var"}[6h], 24 * 3600)
+          predict_linear(node_filesystem_avail_bytes{mountpoint=~"/opt/splunk(/.*)?"}[6h], 24 * 3600)
             < on () group_left ()
             splunk:min_free_space_bytes
         labels:

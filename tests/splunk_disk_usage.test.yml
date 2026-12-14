@@ -34,9 +34,9 @@ tests:
   - name: the warning band fires only the low alert
     interval: 1m
     input_series:
-      # 12 GiB sits below 3x minFreeSpace (14.6 GiB) and above 1.5x (7.3 GiB).
+      # 8 GiB sits below 2x minFreeSpace (9.8 GiB) and above 1.5x (7.3 GiB).
       - series: 'node_filesystem_avail_bytes{job="node_exporter", instance="splunk-0:9100", device="sda1", fstype="ext4", mountpoint="/opt/splunk/var"}'
-        values: '12884901888x40'
+        values: '8589934592x40'
     alert_rule_test:
       - eval_time: 40m
         alertname: SplunkDiskSpaceLow
@@ -49,8 +49,8 @@ tests:
               fstype: ext4
               mountpoint: /opt/splunk/var
             exp_annotations:
-              summary: "/opt/splunk/var on splunk-0:9100 is below 3x Splunk's minFreeSpace"
-              description: "Space available to unprivileged users (node_filesystem_avail_bytes) on sda1 at /opt/splunk/var on splunk-0:9100 is 12Gi, below 3x splunk:min_free_space_bytes. Splunk pauses indexing and refuses searches on this filesystem at minFreeSpace; free space now."
+              summary: "/opt/splunk/var on splunk-0:9100 is below 2x Splunk's minFreeSpace"
+              description: "Space available to unprivileged users (node_filesystem_avail_bytes) on sda1 at /opt/splunk/var on splunk-0:9100 is 8Gi, below 2x splunk:min_free_space_bytes. Splunk pauses indexing and refuses searches on this filesystem at minFreeSpace; free space now."
       - eval_time: 40m
         alertname: SplunkDiskSpaceCritical
         exp_alerts: []
@@ -86,8 +86,8 @@ tests:
               fstype: ext4
               mountpoint: /opt/splunk/var
             exp_annotations:
-              summary: "/opt/splunk/var on splunk-0:9100 is below 3x Splunk's minFreeSpace"
-              description: "Space available to unprivileged users (node_filesystem_avail_bytes) on sda1 at /opt/splunk/var on splunk-0:9100 is 4Gi, below 3x splunk:min_free_space_bytes. Splunk pauses indexing and refuses searches on this filesystem at minFreeSpace; free space now."
+              summary: "/opt/splunk/var on splunk-0:9100 is below 2x Splunk's minFreeSpace"
+              description: "Space available to unprivileged users (node_filesystem_avail_bytes) on sda1 at /opt/splunk/var on splunk-0:9100 is 4Gi, below 2x splunk:min_free_space_bytes. Splunk pauses indexing and refuses searches on this filesystem at minFreeSpace; free space now."
 
   - name: the for durations gate both alerts
     interval: 1m
@@ -133,8 +133,8 @@ tests:
               fstype: ext4
               mountpoint: /opt/splunk/var
             exp_annotations:
-              summary: "/opt/splunk/var on splunk-0:9100 is below 3x Splunk's minFreeSpace"
-              description: "Space available to unprivileged users (node_filesystem_avail_bytes) on sda1 at /opt/splunk/var on splunk-0:9100 is 4Gi, below 3x splunk:min_free_space_bytes. Splunk pauses indexing and refuses searches on this filesystem at minFreeSpace; free space now."
+              summary: "/opt/splunk/var on splunk-0:9100 is below 2x Splunk's minFreeSpace"
+              description: "Space available to unprivileged users (node_filesystem_avail_bytes) on sda1 at /opt/splunk/var on splunk-0:9100 is 4Gi, below 2x splunk:min_free_space_bytes. Splunk pauses indexing and refuses searches on this filesystem at minFreeSpace; free space now."
 
   - name: other mountpoints stay quiet
     interval: 1m
@@ -143,8 +143,8 @@ tests:
         values: '4294967296x20'
       - series: 'node_filesystem_avail_bytes{job="node_exporter", instance="splunk-0:9100", device="sda3", fstype="ext4", mountpoint="/var/log"}'
         values: '4294967296x20'
-      # The parent of the data path is not the data path mount.
-      - series: 'node_filesystem_avail_bytes{job="node_exporter", instance="splunk-0:9100", device="sda4", fstype="ext4", mountpoint="/opt/splunk"}'
+      # A sibling of /opt/splunk is not under the Splunk tree.
+      - series: 'node_filesystem_avail_bytes{job="node_exporter", instance="splunk-0:9100", device="sda4", fstype="ext4", mountpoint="/opt/splunketc"}'
         values: '4294967296x20'
     alert_rule_test:
       - eval_time: 20m
@@ -156,6 +156,43 @@ tests:
       - eval_time: 20m
         alertname: SplunkDiskSpaceExhaustionPredicted
         exp_alerts: []
+
+  - name: an index volume under the data path fires while a non-Splunk mount stays quiet
+    interval: 1m
+    input_series:
+      # A separate Splunk index volume, low on space: it must fire.
+      - series: 'node_filesystem_avail_bytes{job="node_exporter", instance="splunk-0:9100", device="sdb1", fstype="ext4", mountpoint="/opt/splunk/var/lib/splunk"}'
+        values: '4294967296x20'
+      # The same low free space outside the Splunk tree: it must not fire.
+      - series: 'node_filesystem_avail_bytes{job="node_exporter", instance="splunk-0:9100", device="sda2", fstype="ext4", mountpoint="/var"}'
+        values: '4294967296x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SplunkDiskSpaceCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: node_exporter
+              instance: splunk-0:9100
+              device: sdb1
+              fstype: ext4
+              mountpoint: /opt/splunk/var/lib/splunk
+            exp_annotations:
+              summary: "/opt/splunk/var/lib/splunk on splunk-0:9100 is below 1.5x Splunk's minFreeSpace"
+              description: "Space available to unprivileged users (node_filesystem_avail_bytes) on sdb1 at /opt/splunk/var/lib/splunk on splunk-0:9100 is 4Gi, below 1.5x splunk:min_free_space_bytes. Splunk halts indexing and refuses searches on this filesystem at minFreeSpace, so indexing and search stop without immediate cleanup or expansion."
+      - eval_time: 20m
+        alertname: SplunkDiskSpaceLow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node_exporter
+              instance: splunk-0:9100
+              device: sdb1
+              fstype: ext4
+              mountpoint: /opt/splunk/var/lib/splunk
+            exp_annotations:
+              summary: "/opt/splunk/var/lib/splunk on splunk-0:9100 is below 2x Splunk's minFreeSpace"
+              description: "Space available to unprivileged users (node_filesystem_avail_bytes) on sdb1 at /opt/splunk/var/lib/splunk on splunk-0:9100 is 4Gi, below 2x splunk:min_free_space_bytes. Splunk pauses indexing and refuses searches on this filesystem at minFreeSpace; free space now."
 
   - name: a steep decline crosses minFreeSpace within 24 hours, a shallow one does not
     interval: 1m
