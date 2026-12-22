@@ -22,19 +22,54 @@ groups:
         labels:
           backend: vllm
 
+      # The Mac lane has no engine in-flight metric. Request seconds spent per
+      # second at the router equal its average number of running requests.
       - record: llm:requests_running
         expr: |
-          sum by (accelerator, model) (
-            label_replace(label_join(
-              litellm_in_flight_requests{
-                job="llm_router", api_provider!="hosted_vllm",
-                team!="litellm-internal-health-check"
-              }, "mapping", ";", "accelerator", "model"),
-              "accelerator", "mac-primary", "mapping",
-              "^;mlx-community/Qwen4-35B-A3B-oQ6e-mtp$")
+          sum(
+            rate(litellm_llm_api_latency_metric_sum{
+              job="llm_router",
+              model=~"mlx-community(/|--)Qwen4-35B-A3B-oQ6e-mtp",
+              api_key_alias!="litellm-internal-health-check"
+            }[5m])
           )
         labels:
+          accelerator: mac-primary
           backend: router
+
+      # Average running requests that belong to evaluation keys, per lane.
+      # A lane with no evaluation traffic reads 0.
+      - record: llm:eval_requests_running
+        expr: |
+          sum by (accelerator) (
+            label_replace(label_replace(label_replace(
+              rate(litellm_llm_api_latency_metric_sum{
+                job="llm_router",
+                model=~"(Qwen|unsloth)/.+|mlx-community(/|--).+|qwen3.5-9b-4080|(?i:nemotron-3.5-decision|nanbeige|ornith).*",
+                api_key_alias=~"evals|hermes-eval|hatchet-eval|.+-eval-.+"
+              }[5m]),
+              "accelerator", "gpu-secondary", "model", ".+"),
+              "accelerator", "gpu-primary", "model", "(Qwen|unsloth)/.+"),
+              "accelerator", "mac-primary", "model", "mlx-community(/|--).+")
+          )
+          or
+          0 * sum by (accelerator) (llm:requests_running)
+
+      # Average running requests each lane is expected to hold over 4 hours.
+      - record: llm:requests_running_target
+        expr: vector(4)
+        labels:
+          accelerator: gpu-primary
+
+      - record: llm:requests_running_target
+        expr: vector(2)
+        labels:
+          accelerator: gpu-secondary
+
+      - record: llm:requests_running_target
+        expr: vector(1)
+        labels:
+          accelerator: mac-primary
 
       - record: llm:requests_waiting
         expr: |
@@ -64,7 +99,7 @@ groups:
                 team!="litellm-internal-health-check"
               }[1m]), "mapping", ";", "accelerator", "model"),
               "accelerator", "mac-primary", "mapping",
-              "^;mlx-community/Qwen4-35B-A3B-oQ6e-mtp$")
+              "^;mlx-community(/|--)Qwen4-35B-A3B-oQ6e-mtp$")
           )
         labels:
           backend: router
@@ -78,7 +113,7 @@ groups:
                 team!="litellm-internal-health-check"
               }[1m]), "mapping", ";", "accelerator", "model"),
               "accelerator", "mac-primary", "mapping",
-              "^;mlx-community/Qwen4-35B-A3B-oQ6e-mtp$")
+              "^;mlx-community(/|--)Qwen4-35B-A3B-oQ6e-mtp$")
           )
         labels:
           backend: router

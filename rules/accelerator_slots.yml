@@ -168,8 +168,8 @@ groups:
           (sum by (accelerator) (rate(llamacpp:prompt_tokens_total{job="llm_gpu_engine", accelerator="gpu-secondary"}[1h]))
             + sum by (accelerator) (rate(llamacpp:tokens_predicted_total{job="llm_gpu_engine", accelerator="gpu-secondary"}[1h])))
           or
-          (sum by (accelerator) (label_replace(rate(litellm_input_tokens_metric_total{job="llm_router", model="mlx-community/Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[1h]), "accelerator", "mac-primary", "accelerator", "^$"))
-            + sum by (accelerator) (label_replace(rate(litellm_output_tokens_metric_total{job="llm_router", model="mlx-community/Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[1h]), "accelerator", "mac-primary", "accelerator", "^$")))
+          (sum by (accelerator) (label_replace(rate(litellm_input_tokens_metric_total{job="llm_router", model=~"mlx-community(/|--)Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[1h]), "accelerator", "mac-primary", "accelerator", "^$"))
+            + sum by (accelerator) (label_replace(rate(litellm_output_tokens_metric_total{job="llm_router", model=~"mlx-community(/|--)Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[1h]), "accelerator", "mac-primary", "accelerator", "^$")))
 
       - record: accelerator:total_tokens_per_second:rate4h
         expr: |
@@ -179,8 +179,8 @@ groups:
           (sum by (accelerator) (rate(llamacpp:prompt_tokens_total{job="llm_gpu_engine", accelerator="gpu-secondary"}[4h]))
             + sum by (accelerator) (rate(llamacpp:tokens_predicted_total{job="llm_gpu_engine", accelerator="gpu-secondary"}[4h])))
           or
-          (sum by (accelerator) (label_replace(rate(litellm_input_tokens_metric_total{job="llm_router", model="mlx-community/Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[4h]), "accelerator", "mac-primary", "accelerator", "^$"))
-            + sum by (accelerator) (label_replace(rate(litellm_output_tokens_metric_total{job="llm_router", model="mlx-community/Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[4h]), "accelerator", "mac-primary", "accelerator", "^$")))
+          (sum by (accelerator) (label_replace(rate(litellm_input_tokens_metric_total{job="llm_router", model=~"mlx-community(/|--)Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[4h]), "accelerator", "mac-primary", "accelerator", "^$"))
+            + sum by (accelerator) (label_replace(rate(litellm_output_tokens_metric_total{job="llm_router", model=~"mlx-community(/|--)Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[4h]), "accelerator", "mac-primary", "accelerator", "^$")))
 
       - record: accelerator:total_tokens_per_second:rate12h
         expr: |
@@ -190,8 +190,8 @@ groups:
           (sum by (accelerator) (rate(llamacpp:prompt_tokens_total{job="llm_gpu_engine", accelerator="gpu-secondary"}[12h]))
             + sum by (accelerator) (rate(llamacpp:tokens_predicted_total{job="llm_gpu_engine", accelerator="gpu-secondary"}[12h])))
           or
-          (sum by (accelerator) (label_replace(rate(litellm_input_tokens_metric_total{job="llm_router", model="mlx-community/Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[12h]), "accelerator", "mac-primary", "accelerator", "^$"))
-            + sum by (accelerator) (label_replace(rate(litellm_output_tokens_metric_total{job="llm_router", model="mlx-community/Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[12h]), "accelerator", "mac-primary", "accelerator", "^$")))
+          (sum by (accelerator) (label_replace(rate(litellm_input_tokens_metric_total{job="llm_router", model=~"mlx-community(/|--)Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[12h]), "accelerator", "mac-primary", "accelerator", "^$"))
+            + sum by (accelerator) (label_replace(rate(litellm_output_tokens_metric_total{job="llm_router", model=~"mlx-community(/|--)Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[12h]), "accelerator", "mac-primary", "accelerator", "^$")))
 
       - record: accelerator:total_tokens_per_second:rate24h
         expr: |
@@ -201,14 +201,5 @@ groups:
           (sum by (accelerator) (rate(llamacpp:prompt_tokens_total{job="llm_gpu_engine", accelerator="gpu-secondary"}[24h]))
             + sum by (accelerator) (rate(llamacpp:tokens_predicted_total{job="llm_gpu_engine", accelerator="gpu-secondary"}[24h])))
           or
-          (sum by (accelerator) (label_replace(rate(litellm_input_tokens_metric_total{job="llm_router", model="mlx-community/Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[24h]), "accelerator", "mac-primary", "accelerator", "^$"))
-            + sum by (accelerator) (label_replace(rate(litellm_output_tokens_metric_total{job="llm_router", model="mlx-community/Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[24h]), "accelerator", "mac-primary", "accelerator", "^$")))
-
-      - alert: AcceleratorSlotUnderutilized
-        expr: avg_over_time(accelerator:slot_duty_cycle:ratio[4h]) < 0.5
-        for: 30m
-        labels:
-          severity: critical
-        annotations:
-          summary: "{{ $labels.accelerator }} slot duty cycle is below 0.5"
-          description: "The 4-hour average slot duty cycle (accelerator:slot_duty_cycle:ratio, in-flight requests over serving slots) for {{ $labels.accelerator }} is below 0.5."
+          (sum by (accelerator) (label_replace(rate(litellm_input_tokens_metric_total{job="llm_router", model=~"mlx-community(/|--)Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[24h]), "accelerator", "mac-primary", "accelerator", "^$"))
+            + sum by (accelerator) (label_replace(rate(litellm_output_tokens_metric_total{job="llm_router", model=~"mlx-community(/|--)Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[24h]), "accelerator", "mac-primary", "accelerator", "^$")))
