@@ -38,7 +38,8 @@ groups:
           backend: router
 
       # Average running requests that belong to evaluation keys, per lane.
-      # A lane with no evaluation traffic reads 0.
+      # A lane with no evaluation traffic reads 0. Without router metrics the
+      # series is absent.
       - record: llm:eval_requests_running
         expr: |
           sum by (accelerator) (
@@ -53,7 +54,11 @@ groups:
               "accelerator", "mac-primary", "model", "mlx-community(/|--).+")
           )
           or
-          0 * sum by (accelerator) (llm:requests_running)
+          (
+            0 * sum by (accelerator) (llm:requests_running)
+            and on ()
+            count(litellm_llm_api_latency_metric_sum{job="llm_router"})
+          )
 
       # Average running requests each lane is expected to hold over 4 hours.
       - record: llm:requests_running_target

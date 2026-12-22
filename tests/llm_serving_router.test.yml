@@ -102,3 +102,15 @@ tests:
             value: 0.5
           - labels: 'llm:eval_requests_running{accelerator="gpu-primary"}'
             value: 0
+
+  - name: evaluation share is absent without router metrics
+    interval: 15s
+    input_series:
+      - series: >-
+          vllm:num_requests_running{job="llm_gpu_engine",
+          accelerator="gpu-primary"}
+        values: "6x41"
+    promql_expr_test:
+      - expr: llm:eval_requests_running
+        eval_time: 10m
+        exp_samples: []
