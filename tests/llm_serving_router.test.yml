@@ -10,24 +10,6 @@ tests:
     interval: 15s
     input_series:
       - series: >-
-          litellm_in_flight_requests{job="llm_router",model="cloud",team="one"}
-        values: '2x20'
-      - series: >-
-          litellm_in_flight_requests{job="llm_router",model="cloud",team="two"}
-        values: '3x20'
-      - series: >-
-          litellm_in_flight_requests{job="llm_router",
-          model="mlx-community/Qwen4-35B-A3B-oQ6e-mtp",accelerator="mac-secondary"}
-        values: '1x20'
-      - series: >-
-          litellm_in_flight_requests{job="llm_router",model="v",
-          api_provider="hosted_vllm"}
-        values: '100x20'
-      - series: >-
-          litellm_in_flight_requests{job="llm_router",model="cloud",
-          team="litellm-internal-health-check"}
-        values: '100x20'
-      - series: >-
           litellm_proxy_total_requests_metric_total{job="llm_router",
           model="cloud",team="one"}
         values: '0+15x20'
@@ -56,15 +38,6 @@ tests:
           model="cloud",team="litellm-internal-health-check"}
         values: '0+1500x20'
     promql_expr_test:
-      - expr: llm:requests_running
-        eval_time: 5m
-        exp_samples:
-          - labels: 'llm:requests_running{backend="router",model="cloud"}'
-            value: 5
-          - labels: >-
-              llm:requests_running{backend="router",accelerator="mac-secondary",
-              model="mlx-community/Qwen4-35B-A3B-oQ6e-mtp"}
-            value: 1
       - expr: llm:requests_per_second:rate1m
         eval_time: 5m
         exp_samples:
@@ -85,4 +58,59 @@ tests:
         exp_samples: []
       - expr: llm:e2e_seconds:p95
         eval_time: 5m
+        exp_samples: []
+
+  - name: running requests cover every lane and evaluation traffic reads per lane
+    interval: 15s
+    input_series:
+      # Request seconds spent per second equal average running requests:
+      # 7.5s per 15s step is 0.5 running, 15s per step is 1 running.
+      - series: >-
+          litellm_llm_api_latency_metric_sum{job="llm_router",
+          model="mlx-community--Qwen4-35B-A3B-oQ6e-mtp",api_key_alias="evals"}
+        values: '0+7.5x40'
+      - series: >-
+          litellm_llm_api_latency_metric_sum{job="llm_router",
+          model="mlx-community--Qwen4-35B-A3B-oQ6e-mtp",api_key_alias="donna"}
+        values: '0+15x40'
+      # The internal health-check key must stay out of both series.
+      - series: >-
+          litellm_llm_api_latency_metric_sum{job="llm_router",
+          model="mlx-community--Qwen4-35B-A3B-oQ6e-mtp",
+          api_key_alias="litellm-internal-health-check"}
+        values: '0+150x40'
+      - series: >-
+          vllm:num_requests_running{job="llm_gpu_engine",
+          accelerator="gpu-primary"}
+        values: '6x41'
+    promql_expr_test:
+      - expr: llm:requests_running
+        eval_time: 10m
+        exp_samples:
+          - labels: >-
+              llm:requests_running{accelerator="mac-primary",
+              backend="router"}
+            value: 1.5
+          - labels: >-
+              llm:requests_running{accelerator="gpu-primary",
+              backend="vllm"}
+            value: 6
+      - expr: llm:eval_requests_running
+        eval_time: 10m
+        exp_samples:
+          - labels: 'llm:eval_requests_running{accelerator="mac-primary"}'
+            value: 0.5
+          - labels: 'llm:eval_requests_running{accelerator="gpu-primary"}'
+            value: 0
+
+  - name: evaluation share is absent without router metrics
+    interval: 15s
+    input_series:
+      - series: >-
+          vllm:num_requests_running{job="llm_gpu_engine",
+          accelerator="gpu-primary"}
+        values: "6x41"
+    promql_expr_test:
+      - expr: llm:eval_requests_running
+        eval_time: 10m
         exp_samples: []

@@ -28,7 +28,7 @@ groups:
             )
             or
             label_replace(
-              rate(litellm_output_tokens_metric_total{job="llm_router", model="mlx-community/Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[5m]),
+              rate(litellm_output_tokens_metric_total{job="llm_router", model=~"mlx-community(/|--)Qwen4-35B-A3B-oQ6e-mtp", team!="litellm-internal-health-check"}[5m]),
               "accelerator", "mac-primary", "accelerator", "^(None)?$"
             )
           )
