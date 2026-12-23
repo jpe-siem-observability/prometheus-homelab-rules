@@ -62,7 +62,7 @@ groups:
 
       # Average running requests each lane is expected to hold over 4 hours.
       - record: llm:requests_running_target
-        expr: vector(4)
+        expr: vector(8)
         labels:
           accelerator: gpu-primary
 
