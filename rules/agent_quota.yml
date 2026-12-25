@@ -1,0 +1,8 @@
+---
+groups:
+  - name: agent-quota
+    interval: 1m
+    rules:
+      # The exporter publishes the upstream value, which is in milliseconds.
+      - record: agent_quota_reset_timestamp_seconds
+        expr: agent_quota_reset_timestamp_milliseconds / 1000
