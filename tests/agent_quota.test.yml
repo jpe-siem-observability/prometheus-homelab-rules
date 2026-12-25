@@ -1,0 +1,19 @@
+---
+# Run with: promtool test rules tests/agent_quota.test.yml
+rule_files:
+  - ../rules/agent_quota.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: the reset time is published in seconds with its labels
+    interval: 1m
+    input_series:
+      - series: 'agent_quota_reset_timestamp_milliseconds{executor="zcode", window="5h"}'
+        values: '1798243200000x5'
+    promql_expr_test:
+      - expr: agent_quota_reset_timestamp_seconds
+        eval_time: 2m
+        exp_samples:
+          - labels: 'agent_quota_reset_timestamp_seconds{executor="zcode", window="5h"}'
+            value: 1798243200
