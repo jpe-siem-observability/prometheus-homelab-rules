@@ -9,16 +9,19 @@
 # lanes come from the serving profile each engine guest declares
 # (llm_serving_declared_slots, llm_serving_declared_context_tokens_per_slot),
 # provenance="profile". The Mac lanes publish no declared profile, so their
-# slots stay configuration constants, provenance="config". A GPU lane with no
+# slots stay configuration constants, provenance="config". The mac-cluster
+# constants exist while its status series is present. A GPU lane with no
 # declared series has no serving slots and counts as 0 duty in the KPI;
 # accelerator:declared_profile_present:bool flags that drift.
 # accelerator:slot_over_capacity:bool flags in-flight requests above the
 # declared slots.
 #
 # gpu-primary and gpu-secondary duty cycles divide engine in-flight requests by
-# slots; consumers take avg_over_time over 4h. The Mac lanes have no engine
-# in-flight metric yet, so macmon_gpu_active_ratio stands in for each single
-# serial slot, provenance="proxy".
+# slots; consumers take avg_over_time over 4h. mac-cluster divides active
+# requests by configured serving slots. mac-primary and mac-secondary use
+# macmon_gpu_active_ratio as a proxy until mac-cluster is up; while it is up,
+# the KPI excludes those Mac proxy lanes to avoid counting the same machines
+# twice.
 groups:
   - name: accelerator-slots
     interval: 1m
@@ -42,6 +45,12 @@ groups:
           accelerator: mac-secondary
           provenance: config
 
+      - record: accelerator:serving_slots
+        expr: vector(4) and on () up{job="omlx_status", accelerator="mac-cluster"}
+        labels:
+          accelerator: mac-cluster
+          provenance: config
+
       - record: accelerator:context_tokens_per_slot
         expr: max by (accelerator) (llm_serving_declared_context_tokens_per_slot{accelerator=~"gpu-primary|gpu-secondary"})
         labels:
@@ -57,6 +66,12 @@ groups:
         expr: vector(131072)
         labels:
           accelerator: mac-secondary
+          provenance: config
+
+      - record: accelerator:context_tokens_per_slot
+        expr: vector(400000) and on () up{job="omlx_status", accelerator="mac-cluster"}
+        labels:
+          accelerator: mac-cluster
           provenance: config
 
       # Declared profile drift: 1 while the lane publishes its declared slots,
@@ -115,6 +130,16 @@ groups:
         labels:
           provenance: proxy
 
+      - record: accelerator:slot_duty_cycle:ratio
+        expr: |
+          sum by (accelerator) (
+            omlx_active_requests{job="omlx_status", accelerator="mac-cluster"}
+          )
+          / on (accelerator)
+          accelerator:serving_slots{accelerator="mac-cluster"}
+        labels:
+          accelerator: mac-cluster
+
       # In-flight requests above the lane's serving slots.
       - record: accelerator:slot_over_capacity:bool
         expr: accelerator:slot_duty_cycle:ratio{accelerator="gpu-primary"} > bool 1
@@ -133,11 +158,19 @@ groups:
           sum (
             accelerator:slot_duty_cycle:ratio
               * on (accelerator)
-            accelerator:context_capacity_tokens{accelerator=~"gpu-primary|gpu-secondary|mac-primary|mac-secondary"}
+            (
+              accelerator:context_capacity_tokens{accelerator=~"gpu-primary|gpu-secondary|mac-cluster"}
+              or
+              (accelerator:context_capacity_tokens{accelerator=~"mac-primary|mac-secondary"}
+                unless on () up{job="omlx_status", accelerator="mac-cluster"} == 1)
+            )
           )
           /
           sum (
-            accelerator:context_capacity_tokens{accelerator=~"gpu-primary|gpu-secondary|mac-primary|mac-secondary"}
+            accelerator:context_capacity_tokens{accelerator=~"gpu-primary|gpu-secondary|mac-cluster"}
+            or
+            (accelerator:context_capacity_tokens{accelerator=~"mac-primary|mac-secondary"}
+              unless on () up{job="omlx_status", accelerator="mac-cluster"} == 1)
           )
 
       # VRAM utilization: framebuffer used over used plus free. A GPU appearing

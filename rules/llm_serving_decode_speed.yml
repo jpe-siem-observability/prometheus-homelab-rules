@@ -44,3 +44,44 @@ groups:
         annotations:
           summary: "{{ $labels.accelerator }} decodes below its per-stream floor"
           description: "The 10-minute per-stream decode speed (llm:stream_decode_tokens_per_second:rate10m) for {{ $labels.accelerator }} is {{ $value | printf \"%.1f\" }} tokens per second, below llm:stream_decode_floor_tokens_per_second."
+
+      - alert: LLMMacClusterDown
+        expr: up{job="omlx_status", accelerator="mac-cluster"} == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.accelerator }} status target is down"
+          description: "The status target for {{ $labels.accelerator }} has been down for 10 minutes."
+
+      - alert: LLMMacClusterRequestsStuck
+        expr: |
+          (
+            sum by (accelerator) (omlx_active_requests{job="omlx_status", accelerator="mac-cluster"}) > 0
+            or
+            sum by (accelerator) (omlx_waiting_requests{job="omlx_status", accelerator="mac-cluster"}) > 0
+          )
+          and on (accelerator)
+          (increase(omlx_requests_total{job="omlx_status", accelerator="mac-cluster"}[1h]) == 0)
+          and on (accelerator)
+          (time() - timestamp(omlx_requests_total{job="omlx_status", accelerator="mac-cluster"} offset 1h) >= 3600)
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.accelerator }} has requests with no completions"
+          description: "The lane has active or waiting requests, but no request has ended in the last hour."
+
+      - alert: LLMMacClusterIdle
+        expr: |
+          (max_over_time(omlx_active_requests{job="omlx_status", accelerator="mac-cluster"}[30m]) == 0)
+          and on (accelerator)
+          (omlx_active_requests{job="omlx_status", accelerator="mac-cluster"} == 0)
+          and on (accelerator)
+          (time() - timestamp(omlx_active_requests{job="omlx_status", accelerator="mac-cluster"} offset 30m) >= 1800)
+          and on (accelerator)
+          (up{job="omlx_status", accelerator="mac-cluster"} == 1)
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.accelerator }} has been idle for 30 minutes"
+          description: "The lane has had no active requests at any time in the last 30 minutes while up."
