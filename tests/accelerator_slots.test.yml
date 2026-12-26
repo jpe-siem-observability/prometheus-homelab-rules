@@ -18,9 +18,13 @@ tests:
       - series: 'llm_serving_declared_context_tokens_per_slot{accelerator="gpu-primary", profile="qwen3-8b", engine="vllm"}'
         values: '16384x5'
       - series: 'llm_serving_declared_slots{accelerator="gpu-secondary", profile="qwen3-coder", engine="vllm"}'
-        values: '2x5'
+        values: '4x5'
       - series: 'llm_serving_declared_context_tokens_per_slot{accelerator="gpu-secondary", profile="qwen3-coder", engine="vllm"}'
         values: '16384x5'
+      - series: 'llm_serving_declared_slots{accelerator="gpu-secondary", profile="qwen3-embed", engine="llamacpp"}'
+        values: '4x5'
+      - series: 'llm_serving_declared_context_tokens_per_slot{accelerator="gpu-secondary", profile="qwen3-embed", engine="llamacpp"}'
+        values: '8192x5'
       # Unrelated and partial lane names must not create profile outputs.
       - series: 'llm_serving_declared_slots{accelerator="gpu-other"}'
         values: '100x5'
@@ -42,11 +46,13 @@ tests:
           - labels: 'accelerator:serving_slots{accelerator="gpu-primary", provenance="profile"}'
             value: 16
           - labels: 'accelerator:serving_slots{accelerator="gpu-secondary", provenance="profile"}'
-            value: 2
+            value: 8
           - labels: 'accelerator:serving_slots{accelerator="mac-primary", provenance="config"}'
-            value: 1
+            value: 4
           - labels: 'accelerator:serving_slots{accelerator="mac-secondary", provenance="config"}'
-            value: 1
+            value: 4
+          - labels: 'accelerator:serving_slots{accelerator="mac-cluster", provenance="config"}'
+            value: 4
       - expr: accelerator:context_tokens_per_slot
         eval_time: 1m
         exp_samples:
@@ -58,6 +64,8 @@ tests:
             value: 131072
           - labels: 'accelerator:context_tokens_per_slot{accelerator="mac-secondary", provenance="config"}'
             value: 131072
+          - labels: 'accelerator:context_tokens_per_slot{accelerator="mac-cluster", provenance="config"}'
+            value: 131072
       # The multiplication matches on accelerator, so the output carries no
       # provenance label.
       - expr: accelerator:context_capacity_tokens
@@ -66,11 +74,13 @@ tests:
           - labels: 'accelerator:context_capacity_tokens{accelerator="gpu-primary"}'
             value: 1572864
           - labels: 'accelerator:context_capacity_tokens{accelerator="gpu-secondary"}'
-            value: 32768
+            value: 131072
           - labels: 'accelerator:context_capacity_tokens{accelerator="mac-primary"}'
-            value: 131072
+            value: 524288
           - labels: 'accelerator:context_capacity_tokens{accelerator="mac-secondary"}'
-            value: 131072
+            value: 524288
+          - labels: 'accelerator:context_capacity_tokens{accelerator="mac-cluster"}'
+            value: 524288
       - expr: accelerator:declared_profile_present:bool
         eval_time: 1m
         exp_samples:
@@ -79,7 +89,7 @@ tests:
           - labels: 'accelerator:declared_profile_present:bool{accelerator="gpu-secondary"}'
             value: 1
 
-  - name: per-lane slot duty cycles and the context-weighted KPI
+  - name: request duty cycles and the context-weighted KPI use lane capacity
     interval: 1m
     input_series:
       - series: 'llm_serving_declared_slots{accelerator="gpu-primary", profile="qwen3-27b", engine="vllm"}'
@@ -87,25 +97,35 @@ tests:
       - series: 'llm_serving_declared_context_tokens_per_slot{accelerator="gpu-primary", profile="qwen3-27b", engine="vllm"}'
         values: '98304x5'
       - series: 'llm_serving_declared_slots{accelerator="gpu-secondary", profile="qwen3-coder", engine="vllm"}'
-        values: '2x5'
+        values: '4x5'
       - series: 'llm_serving_declared_context_tokens_per_slot{accelerator="gpu-secondary", profile="qwen3-coder", engine="vllm"}'
         values: '16384x5'
+      - series: 'llm_serving_declared_slots{accelerator="gpu-secondary", profile="qwen3-embed", engine="llamacpp"}'
+        values: '4x5'
+      - series: 'llm_serving_declared_context_tokens_per_slot{accelerator="gpu-secondary", profile="qwen3-embed", engine="llamacpp"}'
+        values: '8192x5'
       - series: 'vllm:num_requests_running{job="llm_gpu_engine", accelerator="gpu-primary", model="a"}'
         values: '6x5'
       - series: 'vllm:num_requests_running{job="llm_gpu_engine", accelerator="gpu-primary", model="b"}'
         values: '2x5'
       - series: 'llamacpp:requests_processing{job="llm_gpu_engine", accelerator="gpu-secondary", model="c"}'
-        values: '2x5'
-      - series: 'macmon_gpu_active_ratio{job="macmon", accelerator="mac-primary"}'
-        values: '0.25x5'
-      - series: 'macmon_gpu_active_ratio{job="macmon", accelerator="mac-secondary"}'
-        values: '0.25x5'
-      # Only the two configured Mac lanes contribute proxy duty cycles.
-      - series: 'macmon_gpu_active_ratio{job="macmon", accelerator="mac-other"}'
         values: '1x5'
-      - series: 'macmon_gpu_active_ratio{job="macmon", accelerator="mac-primary-extra"}'
+      - series: 'llamacpp:requests_processing{job="llm_gpu_engine", accelerator="gpu-secondary", model="d"}'
+        values: '3x5'
+      - series: 'omlx_active_requests{accelerator="mac-primary"}'
+        values: '3x5'
+      - series: 'omlx_active_requests{accelerator="mac-secondary"}'
+        values: '4x5'
+      - series: 'omlx_active_requests{accelerator="mac-cluster", model="a"}'
         values: '1x5'
-      - series: 'macmon_gpu_active_ratio{job="macmon", accelerator="extra-mac-secondary"}'
+      - series: 'omlx_active_requests{accelerator="mac-cluster", model="b"}'
+        values: '1x5'
+      # Only exact Mac lane names contribute request duty cycles.
+      - series: 'omlx_active_requests{accelerator="mac-other"}'
+        values: '1x5'
+      - series: 'omlx_active_requests{accelerator="mac-primary-extra"}'
+        values: '1x5'
+      - series: 'omlx_active_requests{accelerator="extra-mac-secondary"}'
         values: '1x5'
     promql_expr_test:
       - expr: accelerator:slot_duty_cycle:ratio
@@ -114,29 +134,26 @@ tests:
           - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="gpu-primary"}'
             value: 0.5
           - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="gpu-secondary"}'
-            value: 1
-          - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="mac-primary", provenance="proxy"}'
-            value: 0.25
-          - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="mac-secondary", provenance="proxy"}'
-            value: 0.25
+            value: 0.5
+          - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="mac-cluster", provenance="config"}'
+            value: 0.5
       - expr: accelerator:slot_utilization:ratio
         eval_time: 5m
         exp_samples:
-          # mac-secondary's constant capacity now weights the KPI denominator.
           - labels: 'accelerator:slot_utilization:ratio'
-            value: 0.47368421052631576
+            value: 0.5
 
-  - name: the mac-secondary lane mirrors the mac-primary constants and proxy duty
+  - name: the mac-secondary lane uses four configured slots and request duty
     interval: 1m
     input_series:
-      - series: 'macmon_gpu_active_ratio{job="macmon", accelerator="mac-secondary"}'
-        values: '0.75x5'
+      - series: 'omlx_active_requests{accelerator="mac-secondary"}'
+        values: '2x5'
     promql_expr_test:
       - expr: accelerator:serving_slots{accelerator="mac-secondary"}
         eval_time: 5m
         exp_samples:
           - labels: 'accelerator:serving_slots{accelerator="mac-secondary", provenance="config"}'
-            value: 1
+            value: 4
       - expr: accelerator:context_tokens_per_slot{accelerator="mac-secondary"}
         eval_time: 5m
         exp_samples:
@@ -146,14 +163,14 @@ tests:
         eval_time: 5m
         exp_samples:
           - labels: 'accelerator:context_capacity_tokens{accelerator="mac-secondary"}'
-            value: 131072
+            value: 524288
       - expr: accelerator:slot_duty_cycle:ratio{accelerator="mac-secondary"}
         eval_time: 5m
         exp_samples:
-          - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="mac-secondary", provenance="proxy"}'
-            value: 0.75
+          - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="mac-secondary", provenance="config"}'
+            value: 0.5
 
-  - name: adding a mac-secondary series leaves the existing lanes' results unchanged
+  - name: single Mac lanes use request duty while the cluster has no data
     interval: 1m
     input_series:
       - series: 'llm_serving_declared_slots{accelerator="gpu-primary", profile="qwen3-27b", engine="vllm"}'
@@ -168,13 +185,11 @@ tests:
         values: '8x5'
       - series: 'llamacpp:requests_processing{job="llm_gpu_engine", accelerator="gpu-secondary"}'
         values: '2x5'
-      - series: 'macmon_gpu_active_ratio{job="macmon", accelerator="mac-primary"}'
-        values: '0.25x5'
-      - series: 'macmon_gpu_active_ratio{job="macmon", accelerator="mac-secondary"}'
-        values: '0.9x5'
+      - series: 'omlx_active_requests{accelerator="mac-primary"}'
+        values: '1x5'
+      - series: 'omlx_active_requests{accelerator="mac-secondary"}'
+        values: '3x5'
     promql_expr_test:
-      # The three existing lanes yield the same samples as before the
-      # mac-secondary series existed.
       - expr: accelerator:serving_slots{accelerator=~"gpu-primary|gpu-secondary|mac-primary"}
         eval_time: 5m
         exp_samples:
@@ -183,7 +198,7 @@ tests:
           - labels: 'accelerator:serving_slots{accelerator="gpu-secondary", provenance="profile"}'
             value: 2
           - labels: 'accelerator:serving_slots{accelerator="mac-primary", provenance="config"}'
-            value: 1
+            value: 4
       - expr: accelerator:context_tokens_per_slot{accelerator=~"gpu-primary|gpu-secondary|mac-primary"}
         eval_time: 5m
         exp_samples:
@@ -193,25 +208,40 @@ tests:
             value: 16384
           - labels: 'accelerator:context_tokens_per_slot{accelerator="mac-primary", provenance="config"}'
             value: 131072
-      - expr: accelerator:slot_duty_cycle:ratio{accelerator=~"gpu-primary|gpu-secondary|mac-primary"}
+      - expr: accelerator:slot_duty_cycle:ratio{accelerator=~"gpu-primary|gpu-secondary|mac-primary|mac-secondary"}
         eval_time: 5m
         exp_samples:
           - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="gpu-primary"}'
             value: 0.5
           - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="gpu-secondary"}'
             value: 1
-          - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="mac-primary", provenance="proxy"}'
+          - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="mac-primary", provenance="config"}'
             value: 0.25
+          - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="mac-secondary", provenance="config"}'
+            value: 0.75
 
-  - name: a lane with no declared series has no slots and counts 0 in the presence flag
+  - name: a Mac lane without request data has no duty series
+    interval: 1m
+    promql_expr_test:
+      - expr: accelerator:slot_duty_cycle:ratio{accelerator=~"mac-primary|mac-secondary|mac-cluster"}
+        eval_time: 5m
+        exp_samples: []
+
+  - name: missing GPU-secondary declarations fall back to eight slots and flag drift
     interval: 1m
     input_series:
       - series: 'llm_serving_declared_slots{accelerator="gpu-primary", profile="qwen3-27b", engine="vllm"}'
         values: '16x5'
       - series: 'llm_serving_declared_context_tokens_per_slot{accelerator="gpu-primary", profile="qwen3-27b", engine="vllm"}'
         values: '98304x5'
+      - series: 'llm_serving_declared_context_tokens_per_slot{accelerator="gpu-secondary", profile="qwen3-coder", engine="llamacpp"}'
+        values: '16384x5'
       - series: 'vllm:num_requests_running{job="llm_gpu_engine", accelerator="gpu-primary"}'
         values: '8x5'
+      - series: 'llamacpp:requests_processing{job="llm_gpu_engine", accelerator="gpu-secondary", model="a"}'
+        values: '1x5'
+      - series: 'llamacpp:requests_processing{job="llm_gpu_engine", accelerator="gpu-secondary", model="b"}'
+        values: '3x5'
     promql_expr_test:
       - expr: accelerator:declared_profile_present:bool
         eval_time: 5m
@@ -227,18 +257,29 @@ tests:
             value: 16
       - expr: accelerator:serving_slots{accelerator="gpu-secondary"}
         eval_time: 5m
-        exp_samples: []
+        exp_samples:
+          - labels: 'accelerator:serving_slots{accelerator="gpu-secondary", provenance="config"}'
+            value: 8
+      - expr: accelerator:context_capacity_tokens{accelerator="gpu-secondary"}
+        eval_time: 5m
+        exp_samples:
+          - labels: 'accelerator:context_capacity_tokens{accelerator="gpu-secondary"}'
+            value: 131072
       - expr: accelerator:slot_duty_cycle:ratio{accelerator="gpu-primary"}
         eval_time: 5m
         exp_samples:
           - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="gpu-primary"}'
             value: 0.5
+      - expr: accelerator:slot_duty_cycle:ratio{accelerator="gpu-secondary"}
+        eval_time: 5m
+        exp_samples:
+          - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="gpu-secondary"}'
+            value: 0.5
       - expr: accelerator:slot_utilization:ratio
         eval_time: 5m
         exp_samples:
-          # mac-secondary's constant capacity now weights the KPI denominator.
           - labels: 'accelerator:slot_utilization:ratio'
-            value: 0.42857142857142855
+            value: 0.26
 
   - name: fully busy and idle lanes set the KPI to 1 and 0
     interval: 1m
@@ -255,10 +296,12 @@ tests:
         values: '16x5'
       - series: 'llamacpp:requests_processing{job="llm_gpu_engine", accelerator="gpu-secondary"}'
         values: '2x5'
-      - series: 'macmon_gpu_active_ratio{job="macmon", accelerator="mac-primary"}'
-        values: '1x5'
-      - series: 'macmon_gpu_active_ratio{job="macmon", accelerator="mac-secondary"}'
-        values: '1x5'
+      - series: 'omlx_active_requests{accelerator="mac-primary"}'
+        values: '4x5'
+      - series: 'omlx_active_requests{accelerator="mac-secondary"}'
+        values: '4x5'
+      - series: 'omlx_active_requests{accelerator="mac-cluster"}'
+        values: '4x5'
     promql_expr_test:
       - expr: accelerator:slot_utilization:ratio
         eval_time: 5m
@@ -281,9 +324,11 @@ tests:
         values: '0x5'
       - series: 'llamacpp:requests_processing{job="llm_gpu_engine", accelerator="gpu-secondary"}'
         values: '0x5'
-      - series: 'macmon_gpu_active_ratio{job="macmon", accelerator="mac-primary"}'
+      - series: 'omlx_active_requests{accelerator="mac-primary"}'
         values: '0x5'
-      - series: 'macmon_gpu_active_ratio{job="macmon", accelerator="mac-secondary"}'
+      - series: 'omlx_active_requests{accelerator="mac-secondary"}'
+        values: '0x5'
+      - series: 'omlx_active_requests{accelerator="mac-cluster"}'
         values: '0x5'
     promql_expr_test:
       - expr: accelerator:slot_utilization:ratio
@@ -301,7 +346,7 @@ tests:
         values: '100x5'
       - series: 'vllm:num_requests_running{job="llm_gpu_engine", accelerator="gpu-primary"}'
         values: '100x5'
-      - series: 'macmon_gpu_active_ratio{job="other", accelerator="mac-secondary"}'
+      - series: 'omlx_active_requests{accelerator="mac-other"}'
         values: '1x5'
     promql_expr_test:
       - expr: accelerator:slot_duty_cycle:ratio
@@ -322,18 +367,27 @@ tests:
         values: '8x5'
       - series: 'llamacpp:requests_processing{job="llm_gpu_engine", accelerator="gpu-secondary"}'
         values: '3x5'
+      - series: 'omlx_active_requests{accelerator="mac-cluster"}'
+        values: '5x5'
     promql_expr_test:
       - expr: accelerator:slot_duty_cycle:ratio{accelerator="gpu-secondary"}
         eval_time: 5m
         exp_samples:
           - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="gpu-secondary"}'
             value: 1.5
+      - expr: accelerator:slot_duty_cycle:ratio{accelerator="mac-cluster"}
+        eval_time: 5m
+        exp_samples:
+          - labels: 'accelerator:slot_duty_cycle:ratio{accelerator="mac-cluster", provenance="config"}'
+            value: 1.25
       - expr: accelerator:slot_over_capacity:bool
         eval_time: 5m
         exp_samples:
           - labels: 'accelerator:slot_over_capacity:bool{accelerator="gpu-primary"}'
             value: 0
           - labels: 'accelerator:slot_over_capacity:bool{accelerator="gpu-secondary"}'
+            value: 1
+          - labels: 'accelerator:slot_over_capacity:bool{accelerator="mac-cluster", provenance="config"}'
             value: 1
 
   - name: VRAM ratios deduplicate duplicate-UUID views and average per accelerator
