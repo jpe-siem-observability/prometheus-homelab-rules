@@ -135,3 +135,37 @@ groups:
           )
         labels:
           backend: vllm
+
+      - alert: LLMMacClusterDown
+        expr: max by (accelerator) (up{job="omlx_status", accelerator="mac-cluster"}) == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.accelerator }} does not answer"
+          description: "The status of {{ $labels.accelerator }} could not be read for 10 minutes."
+
+      # One request may take 35 minutes, so an hour without an ended request is a standstill.
+      - alert: LLMMacClusterStuck
+        expr: |
+          max by (accelerator) (
+            omlx_active_requests{job="omlx_status", accelerator="mac-cluster"}
+            + omlx_waiting_requests{job="omlx_status", accelerator="mac-cluster"}
+          ) > 0
+          and on (accelerator)
+          increase(omlx_requests_total{job="omlx_status", accelerator="mac-cluster"}[5m]) == 0
+        for: 55m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.accelerator }} ends no request"
+          description: "{{ $labels.accelerator }} has had running or waiting requests for an hour and ended none."
+
+      - alert: LLMMacClusterIdle
+        expr: max by (accelerator) (omlx_active_requests{job="omlx_status", accelerator="mac-cluster"}) == 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.accelerator }} has no work"
+          description: "{{ $labels.accelerator }} has answered for 30 minutes without a running request."
