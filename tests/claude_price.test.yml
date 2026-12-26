@@ -1,0 +1,62 @@
+---
+rule_files:
+  - ../rules/claude_price.yml
+
+evaluation_interval: 1m
+fuzzy_compare: true
+
+tests:
+  - name: opus 5.6 price ratios are relative to input
+    interval: 1m
+    promql_expr_test:
+      - expr: claude_price_input_ratio{model="claude-opus-5-6"}
+        eval_time: 1m
+        exp_samples:
+          - labels: 'claude_price_input_ratio{category="input", model="claude-opus-5-6"}'
+            value: 1
+          - labels: 'claude_price_input_ratio{category="output", model="claude-opus-5-6"}'
+            value: 5
+          - labels: 'claude_price_input_ratio{category="cache_write_5m", model="claude-opus-5-6"}'
+            value: 1.25
+          - labels: 'claude_price_input_ratio{category="cache_write_1h", model="claude-opus-5-6"}'
+            value: 2
+          - labels: 'claude_price_input_ratio{category="cache_read", model="claude-opus-5-6"}'
+            value: 0.05
+
+  - name: opus 5.6 token costs use the price table and share one dollar total
+    interval: 1m
+    input_series:
+      - series: 'claude_tokens{model="claude-opus-5-6", category="cache_read"}'
+        values: '1000000x2'
+      - series: 'claude_tokens{model="claude-opus-5-6", category="cache_write_1h"}'
+        values: '100000x2'
+      - series: 'claude_tokens{model="claude-opus-5-6", category="input"}'
+        values: '10000x2'
+      - series: 'claude_tokens{model="claude-opus-5-6", category="output"}'
+        values: '20000x2'
+    promql_expr_test:
+      - expr: claude_tokens * on (model, category) claude_price_usd_per_mtok / 1000000
+        eval_time: 1m
+        exp_samples:
+          - labels: '{category="cache_read", model="claude-opus-5-6"}'
+            value: 0.20
+          - labels: '{category="cache_write_1h", model="claude-opus-5-6"}'
+            value: 0.80
+          - labels: '{category="input", model="claude-opus-5-6"}'
+            value: 0.04
+          - labels: '{category="output", model="claude-opus-5-6"}'
+            value: 0.40
+      - expr: >-
+          sum by (model) (
+            (
+              claude_tokens * on (model, category) claude_price_usd_per_mtok / 1000000
+            )
+            / on (model) group_left()
+            sum by (model) (
+              claude_tokens * on (model, category) claude_price_usd_per_mtok / 1000000
+            )
+          )
+        eval_time: 1m
+        exp_samples:
+          - labels: '{model="claude-opus-5-6"}'
+            value: 1
