@@ -70,3 +70,74 @@ tests:
               llm:kv_cache_usage:ratio{backend="vllm",
               accelerator="gpu-primary",model="v"}
             value: 0.5
+
+  - name: the cluster is reported when it stops answering
+    interval: 1m
+    input_series:
+      - series: 'up{job="omlx_status", accelerator="mac-cluster", instance="a"}'
+        values: '1x4 0x20 1x5'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: LLMMacClusterDown
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: LLMMacClusterDown
+        exp_alerts:
+          - exp_labels: {severity: warning, accelerator: mac-cluster}
+            exp_annotations:
+              summary: "mac-cluster does not answer"
+              description: "The status of mac-cluster could not be read for 10 minutes."
+      - eval_time: 27m
+        alertname: LLMMacClusterDown
+        exp_alerts: []
+
+  # A request ends at minute 40, then none does.
+  - name: the cluster is reported when an hour of work ends no request
+    interval: 1m
+    input_series:
+      - series: 'omlx_active_requests{job="omlx_status", accelerator="mac-cluster", instance="a"}'
+        values: '0x4 1x120'
+      - series: 'omlx_waiting_requests{job="omlx_status", accelerator="mac-cluster", instance="a"}'
+        values: '0x125'
+      - series: 'omlx_requests_total{job="omlx_status", accelerator="mac-cluster", instance="a"}'
+        values: '7x39 8x85'
+    alert_rule_test:
+      - eval_time: 95m
+        alertname: LLMMacClusterStuck
+        exp_alerts: []
+      - eval_time: 102m
+        alertname: LLMMacClusterStuck
+        exp_alerts:
+          - exp_labels: {severity: warning, accelerator: mac-cluster}
+            exp_annotations:
+              summary: "mac-cluster ends no request"
+              description: "mac-cluster has had running or waiting requests for an hour and ended none."
+      - eval_time: 102m
+        alertname: LLMMacClusterIdle
+        exp_alerts: []
+
+  # One minute of work at minute 20 starts the half hour again.
+  - name: the cluster is reported when it has no work for half an hour
+    interval: 1m
+    input_series:
+      - series: 'omlx_active_requests{job="omlx_status", accelerator="mac-cluster", instance="a"}'
+        values: '0x19 1 0x40'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: LLMMacClusterIdle
+        exp_alerts: []
+      - eval_time: 52m
+        alertname: LLMMacClusterIdle
+        exp_alerts:
+          - exp_labels: {severity: warning, accelerator: mac-cluster}
+            exp_annotations:
+              summary: "mac-cluster has no work"
+              description: "mac-cluster has answered for 30 minutes without a running request."
+
+  - name: no series, no alert
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - {eval_time: 90m, alertname: LLMMacClusterDown, exp_alerts: []}
+      - {eval_time: 90m, alertname: LLMMacClusterStuck, exp_alerts: []}
+      - {eval_time: 90m, alertname: LLMMacClusterIdle, exp_alerts: []}
