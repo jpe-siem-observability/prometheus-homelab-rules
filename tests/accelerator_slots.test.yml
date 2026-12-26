@@ -65,7 +65,7 @@ tests:
           - labels: 'accelerator:context_tokens_per_slot{accelerator="mac-secondary", provenance="config"}'
             value: 131072
           - labels: 'accelerator:context_tokens_per_slot{accelerator="mac-cluster", provenance="config"}'
-            value: 131072
+            value: 400000
       # The multiplication matches on accelerator, so the output carries no
       # provenance label.
       - expr: accelerator:context_capacity_tokens
@@ -80,7 +80,7 @@ tests:
           - labels: 'accelerator:context_capacity_tokens{accelerator="mac-secondary"}'
             value: 524288
           - labels: 'accelerator:context_capacity_tokens{accelerator="mac-cluster"}'
-            value: 524288
+            value: 1600000
       - expr: accelerator:declared_profile_present:bool
         eval_time: 1m
         exp_samples:
@@ -279,7 +279,8 @@ tests:
         eval_time: 5m
         exp_samples:
           - labels: 'accelerator:slot_utilization:ratio'
-            value: 0.26
+            # 0.5 * 1703936 / (1703936 + 2 * 524288): no cluster, single Macs count.
+            value: 0.30952380952380953
 
   - name: fully busy and idle lanes set the KPI to 1 and 0
     interval: 1m

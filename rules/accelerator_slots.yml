@@ -42,6 +42,12 @@ groups:
       - record: accelerator:serving_slots
         expr: vector(4)
         labels:
+          accelerator: mac-cluster
+          provenance: config
+
+      - record: accelerator:serving_slots
+        expr: vector(4)
+        labels:
           accelerator: mac-primary
           provenance: config
 
@@ -49,12 +55,6 @@ groups:
         expr: vector(4)
         labels:
           accelerator: mac-secondary
-          provenance: config
-
-      - record: accelerator:serving_slots
-        expr: vector(4)
-        labels:
-          accelerator: mac-cluster
           provenance: config
 
       - record: accelerator:context_tokens_per_slot
@@ -63,6 +63,12 @@ groups:
           provenance: profile
 
       - record: accelerator:context_tokens_per_slot
+        expr: vector(400000)
+        labels:
+          accelerator: mac-cluster
+          provenance: config
+
+      - record: accelerator:context_tokens_per_slot
         expr: vector(131072)
         labels:
           accelerator: mac-primary
@@ -72,12 +78,6 @@ groups:
         expr: vector(131072)
         labels:
           accelerator: mac-secondary
-          provenance: config
-
-      - record: accelerator:context_tokens_per_slot
-        expr: vector(131072)
-        labels:
-          accelerator: mac-cluster
           provenance: config
 
       # Declared profile drift: 1 while the lane publishes its declared slots,
@@ -163,6 +163,11 @@ groups:
           accelerator: gpu-secondary
 
       - record: accelerator:slot_over_capacity:bool
+        expr: accelerator:slot_duty_cycle:ratio{accelerator="mac-cluster"} > bool 1
+        labels:
+          accelerator: mac-cluster
+
+      - record: accelerator:slot_over_capacity:bool
         expr: accelerator:slot_duty_cycle:ratio{accelerator="mac-primary"} > bool 1
         labels:
           accelerator: mac-primary
@@ -172,32 +177,22 @@ groups:
         labels:
           accelerator: mac-secondary
 
-      - record: accelerator:slot_over_capacity:bool
-        expr: accelerator:slot_duty_cycle:ratio{accelerator="mac-cluster"} > bool 1
-        labels:
-          accelerator: mac-cluster
-
       # The KPI: duty cycles weighted by each lane's share of total context
-      # capacity. A lane with no duty cycle series counts as 0 duty. When the
-      # cluster reports, its capacity replaces the two single-Mac capacities.
+      # capacity. A lane with no duty cycle series counts as 0 duty. The cluster
+      # and the two single Macs share their hardware: the cluster's capacity
+      # counts while it reports, the single Macs' capacities otherwise.
       - record: accelerator:slot_utilization:ratio
         expr: |
-          sum (
-            accelerator:slot_duty_cycle:ratio
-              * on (accelerator)
-            (
-              accelerator:context_capacity_tokens{accelerator=~"gpu-primary|gpu-secondary|mac-cluster"}
-              or
-              (
-                accelerator:context_capacity_tokens{accelerator=~"mac-primary|mac-secondary"}
-                unless on ()
-                accelerator:slot_duty_cycle:ratio{accelerator="mac-cluster"}
-              )
-            )
-          )
+          sum (accelerator:slot_duty_cycle:ratio * on (accelerator) accelerator:context_capacity_tokens)
           /
           sum (
-            accelerator:context_capacity_tokens{accelerator=~"gpu-primary|gpu-secondary|mac-cluster"}
+            accelerator:context_capacity_tokens{accelerator=~"gpu-primary|gpu-secondary"}
+            or
+            (
+              accelerator:context_capacity_tokens{accelerator="mac-cluster"}
+              and on (accelerator)
+              accelerator:slot_duty_cycle:ratio
+            )
             or
             (
               accelerator:context_capacity_tokens{accelerator=~"mac-primary|mac-secondary"}
