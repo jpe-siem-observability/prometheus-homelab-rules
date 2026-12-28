@@ -22,6 +22,6 @@ jobs:
     with:
       test_command: |
         # renovate: datasource=docker depName=prom/prometheus
-        PROMETHEUS_VERSION="v3.12.0"
+        PROMETHEUS_VERSION="v3.17.0"
         docker run --rm -v "$PWD:/work:ro" -w /work --entrypoint sh "prom/prometheus:$PROMETHEUS_VERSION" \
           -c 'promtool check rules rules/*.yml && promtool test rules tests/*.yml'
